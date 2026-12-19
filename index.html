@@ -27,6 +27,8 @@
   .legend{font-size:12px;color:#777;margin-top:6px}
   .legend span{display:inline-block;padding:0 6px;border-radius:4px;margin-right:6px}
   .card{padding:8px;margin:6px 0;border-radius:8px}
+  .cats .chip{font-size:15px;padding:6px 14px;font-weight:600}
+  tr.sec td{background:#f3e6c8;color:#5a3d00;font-weight:700;font-size:15px;padding:8px 6px;position:sticky;top:31px}
   .adv{font-size:12px;font-weight:600;margin-top:2px}.adv.up{color:#b45309}.adv.dn{color:#047857}
   .tag{font-size:12px;padding:1px 6px;border-radius:8px;background:#fff;border:1px solid #ccc;margin-right:4px}
 </style>
@@ -40,10 +42,9 @@
   </div>
 
   <section id="p-stock" class="panel">
-    <div class="bar">
-      <input id="q" type="search" placeholder="搜尋品名或編號">
-      <span id="filters"></span>
-    </div>
+    <div class="bar"><input id="q" type="search" placeholder="搜尋品名或編號"></div>
+    <div class="bar cats" id="cats"></div>
+    <div class="bar" id="filters"></div>
     <div style="max-height:70vh;overflow:auto">
       <table>
         <thead><tr><th style="text-align:left">品名</th><th>玉井</th><th>仁德</th></tr></thead>
@@ -65,7 +66,8 @@
   // ↓ Apps Script 部署網址
   const API = 'https://script.google.com/macros/s/AKfycbxpbno1s2YpKrhoq60tvWikVucKgRz83UzRICHkjgqMiqGHEY7bJVpeCQdvtO84jC3D/exec';
   const $ = id => document.getElementById(id);
-  let stock = [], alerts = [], filter = '全部', alertPlant = '全部';
+  let stock = [], alerts = [], filter = '全部', alertPlant = '全部', cat = '全部';
+  const CATS = ['麵', '海苔丸子', '醬', '餅乾', '茶', '油', '其他'];
 
   // 主分頁
   $('tab-stock').onclick = () => show('stock');
@@ -76,7 +78,7 @@
   }
 
   /* ---------- 庫存總覽 ---------- */
-  fetch(API + '?action=stock').then(r => r.json()).then(d => { stock = d; drawFilters(); drawStock(); })
+  fetch(API + '?action=stock').then(r => r.json()).then(d => { stock = d; drawCats(); drawFilters(); drawStock(); })
     .catch(() => { $('stock-body').innerHTML = '<tr><td colspan="3">⚠️ 庫存載入失敗，請稍後重新整理</td></tr>'; });
 
   function state(p) {
@@ -84,6 +86,17 @@
     if (p.rop > 0 && p.qty < p.rop) return 'low';
     if (p.cap > 0 && p.qty > p.cap) return 'high';
     return '';
+  }
+  function drawCats() {
+    $('cats').innerHTML = '';
+    ['全部'].concat(CATS.filter(c => stock.some(s => (s.cat || '其他') === c))).forEach(c => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (c === cat ? ' on' : '');
+      const low = stock.filter(s => (c === '全部' || (s.cat || '其他') === c) && Object.values(s.plants).some(p => state(p) === 'low')).length;
+      b.innerHTML = esc(c) + (low ? ' <span style="color:' + (c === cat ? '#fff' : '#b42318') + '">●' + low + '</span>' : '');
+      b.onclick = () => { cat = c; drawCats(); drawStock(); };
+      $('cats').appendChild(b);
+    });
   }
   function drawFilters() {
     $('filters').innerHTML = '';
@@ -113,6 +126,7 @@
     const q = $('q').value.trim().toLowerCase();
     const list = stock.filter(s => {
       if (q && !(s.item.toLowerCase().includes(q) || s.code.toLowerCase().includes(q))) return false;
+      if (cat !== '全部' && (s.cat || '其他') !== cat) return false;
       if (filter === '低庫存') return Object.values(s.plants).some(p => state(p) === 'low');
       if (filter === '建議調整') return hasAdv(s);
       if (filter === '玉井有記錄') return !!s.plants['玉井'];
@@ -120,9 +134,13 @@
       return true;
     });
     if (!list.length) { $('stock-body').innerHTML = '<tr><td colspan="3">沒有符合的品項</td></tr>'; return; }
+    let lastCat = '';
     $('stock-body').innerHTML = list.map(s => {
+      const c = s.cat || '其他';
+      const head = c !== lastCat ? '<tr class="sec"><td colspan="3">' + esc(c) + '（' + list.filter(x => (x.cat || '其他') === c).length + '）</td></tr>' : '';
+      lastCat = c;
       const dates = ['玉井', '仁德'].map(p => s.plants[p] && s.plants[p].date ? p + ' ' + s.plants[p].date.slice(5) : '').filter(x => x).join('｜');
-      return '<tr><td>' + esc(s.item) +
+      return head + '<tr><td>' + esc(s.item) +
         '<div class="sub">' + [s.code, s.supplier ? s.supplier + '供應' : '', dates ? '盤點 ' + dates : ''].filter(x => x).map(esc).join('・') + '</div></td>' +
         cell(s, '玉井') + cell(s, '仁德') + '</tr>';
     }).join('');
