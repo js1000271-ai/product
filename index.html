@@ -134,8 +134,8 @@
 (function () {
   // ↓ Apps Script 部署網址
   const API = 'https://script.google.com/macros/s/AKfycbxpbno1s2YpKrhoq60tvWikVucKgRz83UzRICHkjgqMiqGHEY7bJVpeCQdvtO84jC3D/exec';
-  const CATS = ['麵', '海苔丸子', '醬', '餅乾', '茶', '油', '其他'];
-  const CHS = ['展場', '餐廳', '節日', '其他'];
+  const CATS = ['麵', '海苔丸子', '粒', '醬', '餅乾', '茶', '油', '其他'];
+  const CHS = ['展場', '百貨', '餐廳', '節日', '其他'];
   const $ = id => document.getElementById(id);
   let D = { stock: [], alerts: [], meta: [], forecast: { events: [], names: {} }, moves: [] };
   let filter = '全部', cat = '全部', alertPlant = '全部', editPlant = null, edits = {}, ch = '展場';
@@ -223,7 +223,6 @@
     const list = D.stock.filter(s => {
       if (q && !(s.item.toLowerCase().includes(q) || (s.code || '').toLowerCase().includes(q))) return false;
       if (cat !== '全部' && (s.cat || '其他') !== cat) return false;
-      if (!editPlant && !q && filter === '全部' && !tracked(s)) return false;     // 平常隱藏兩廠都沒記錄的品項
       if (filter === '低庫存') return Object.values(s.plants).some(p => state(p) === 'low');
       if (filter === '建議調整') return hasAdv(s);
       if (filter === '玉井有記錄') return !!s.plants['玉井'];
@@ -308,7 +307,7 @@
       $('fc-ch').appendChild(b);
     });
     document.querySelectorAll('.booth').forEach(x => x.style.display = ch === '展場' ? '' : 'none');
-    $('fc-lead').value = ch === '展場' ? 14 : 7;
+    $('fc-lead').value = (ch === '展場' || ch === '百貨') ? 14 : 7;
   }
   drawCh();
   function drawFcNames() { $('fc-names').innerHTML = ((D.forecast.names || {})[ch] || []).map(n => '<option value="' + esc(n) + '">').join(''); }
@@ -337,13 +336,19 @@
   function drawFcst() {
     const evs = D.forecast.events || [], t = today();
     if (!evs.length) { $('fc-list').innerHTML = '<div class="sub">目前沒有進行中或即將到來的銷售預估</div>'; return; }
-    $('fc-list').innerHTML = evs.slice().reverse().map((e, ei) => {
+    const t0 = t;
+    const list = evs.slice().sort((a, b) => {            // 進行中／即將到來的排前面（近的在上），已結束的放最後
+      const ea = a.end < t, eb = b.end < t;
+      return ea !== eb ? (ea ? 1 : -1) : (ea ? (a.start < b.start ? 1 : -1) : (a.start < b.start ? -1 : 1));
+    });
+    $('fc-list').innerHTML = list.map((e, ei) => {
       const ended = e.end < t, done = e.items.every(i => i.status === '已備貨');
       const total = e.items.reduce((a, i) => a + (Number(i.manual !== '' ? i.manual : i.sugg) || 0), 0);
-      return '<div class="card" data-ev="' + ei + '">' +
+      const soon = !ended && (new Date(e.start) - new Date(t)) / 864e5 <= 60;
+      return '<details class="card" data-ev="' + ei + '"' + (soon ? ' open' : '') + '><summary style="cursor:pointer;list-style:none">' +
         '<div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap"><b style="color:#5a3d00">' +
         '<span class="tag">' + esc(e.ch) + '</span>' + esc(e.name) + '</b><span class="sub">' + esc(e.start) + (e.end !== e.start ? '～' + esc(e.end) : '') +
-        (e.ch === '展場' ? '・' + esc(e.booth) + '格' : '') + '・扣' + esc(e.plant) + '・' + (ended ? '已結束' : done ? '✅ 已備貨' : '提前 ' + esc(e.lead) + ' 天扣庫存') + '</span></div>' +
+        (e.ch === '展場' ? '・' + esc(e.booth) + '格' : '') + '・扣' + esc(e.plant) + '・' + (ended ? '已結束' : done ? '✅ 已備貨' : '提前 ' + esc(e.lead) + ' 天扣庫存') + '・' + e.items.length + '項 ▾</span></div></summary>' +
         '<table style="margin-top:6px"><thead><tr><th style="text-align:left">品名</th><th>建議</th><th>預估</th>' +
         (ended ? '<th>實際帶去</th><th>實際賣出</th>' : '<th>已備貨</th>') + '</tr></thead><tbody>' +
         e.items.map(i => '<tr data-row="' + i.row + '" data-item="' + esc(i.item) + '"><td>' + esc(i.item) + '</td>' +
@@ -353,7 +358,7 @@
                    '<td class="num"><input class="qty" data-f="sold" type="number" min="0" value="' + esc(i.sold) + '"></td>'
                  : '<td class="num"><input type="checkbox" data-f="status"' + (i.status === '已備貨' ? ' checked' : '') + '></td>') + '</tr>').join('') +
         '</tbody></table><div class="bar" style="margin-top:6px"><span class="sub">合計約 ' + total + '（預估空白＝用建議值）</span><span style="flex:1"></span>' +
-        (!ended ? '<button class="btn sub" data-all>全部標已備貨</button>' : '') + '<button class="btn" data-save>儲存</button></div></div>';
+        (!ended ? '<button class="btn sub" data-all>全部標已備貨</button>' : '') + '<button class="btn" data-save>儲存</button></div></details>';
     }).join('');
     $('fc-list').querySelectorAll('.card[data-ev]').forEach(card => {
       const all = card.querySelector('[data-all]');
