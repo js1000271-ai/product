@@ -1,0 +1,60 @@
+<!-- ===== 備貨提醒區塊（玉井＋仁德）：貼進 index.html 首頁想顯示的位置 ===== -->
+<section id="restock-box" style="margin:12px 0;padding:12px;border-radius:10px;background:#fff8e6;border:1px solid #f0c36d;font-family:system-ui,'Noto Sans TC',sans-serif">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <strong style="font-size:17px">📋 成品備貨提醒</strong>
+    <small id="restock-date" style="color:#888"></small>
+  </div>
+  <div id="restock-tabs" style="display:flex;gap:6px;margin-top:8px"></div>
+  <div id="restock-list" style="margin-top:8px;color:#666">載入中…</div>
+</section>
+
+<script>
+(function () {
+  // ↓ 換成 Apps Script 部署的網址
+  const RESTOCK_API = 'https://script.google.com/macros/s/AKfycbxpbno1s2YpKrhoq60tvWikVucKgRz83UzRICHkjgqMiqGHEY7bJVpeCQdvtO84jC3D/exec';
+
+  const box = document.getElementById('restock-list'), tabs = document.getElementById('restock-tabs');
+  let all = [], cur = '全部';
+
+  fetch(RESTOCK_API + '?action=alerts').then(r => r.json()).then(list => {
+    all = list;
+    if (list.length && list[0].date) document.getElementById('restock-date').textContent = '更新：' + list[0].date;
+    drawTabs(); draw();
+  }).catch(() => { box.innerHTML = '⚠️ 提醒載入失敗，請稍後重新整理'; });
+
+  function drawTabs() {
+    tabs.innerHTML = '';
+    ['全部', '玉井', '仁德'].forEach(p => {
+      const n = all.filter(a => (p === '全部' || a.plant === p) && a.status.includes('需備貨')).length;
+      const b = document.createElement('button');
+      b.textContent = p + (n ? '（' + n + '）' : '');
+      b.style.cssText = 'padding:4px 12px;border-radius:14px;border:1px solid #d9a441;font-size:14px;background:' + (p === cur ? '#d9a441;color:#fff' : '#fff;color:#8a5a00');
+      b.onclick = () => { cur = p; drawTabs(); draw(); };
+      tabs.appendChild(b);
+    });
+  }
+
+  function draw() {
+    const list = all.filter(a => cur === '全部' || a.plant === cur);
+    if (!list.length) { box.innerHTML = '✅ 目前沒有需要處理的品項'; return; }
+    box.innerHTML = list.map(a => {
+      if (a.status.includes('資料待補'))
+        return card('#f2f2f2', a.status + '　' + tag(a.plant) + esc(a.item), '', a.reason);
+      const need = a.status.includes('需備貨');
+      const line = '庫存 ' + a.stock + a.unit + '　再訂購點 ' + a.rop + (a.need ? '　預估需求 ' + a.need : '');
+      const act = need ? '<b style="color:#c0392b">' + esc(a.how) + '：' + esc(a.suggestText) + '</b>' : esc(a.how);
+      return card(need ? '#ffe9e6' : '#eef4ff', a.status + '　' + tag(a.plant) + esc(a.item), line + '<br>' + act, a.reason);
+    }).join('');
+  }
+
+  function card(bg, title, body, reason) {
+    return '<div style="padding:8px;margin:6px 0;border-radius:8px;background:' + bg + '">' +
+      '<div style="font-weight:600">' + title + '</div>' +
+      (body ? '<div style="font-size:14px;color:#333">' + body + '</div>' : '') +
+      (reason ? '<div style="font-size:13px;color:#777">' + esc(reason) + '</div>' : '') + '</div>';
+  }
+  function tag(p) { return p ? '<span style="font-size:12px;padding:1px 6px;border-radius:8px;background:#fff;border:1px solid #ccc;margin-right:4px">' + esc(p) + '</span>' : ''; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+})();
+</script>
+<!-- ===== 備貨提醒區塊 結束 ===== -->
